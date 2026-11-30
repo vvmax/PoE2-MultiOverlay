@@ -1,0 +1,66 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {parseItem,matchStats,tradeQuery,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor} from '../ui/domain.mjs'
+
+export const weapon=`Item Class: Bows
+Rarity: Rare
+Ash Branch
+Dualstring Bow
+--------
+Physical Damage: 18-36 (augmented)
+Elemental Damage: 10-22 (augmented), 10-22 (augmented)
+Attacks per Second: 1.50 (augmented)
+--------
+Item Level: 75
+--------
+{ Prefix Modifier "Healthy" (Tier: 2) }
++42(40-49) to maximum Life
+{ Suffix Modifier "of Skill" (Tier: 3) }
+18(16-20)% increased Attack Speed`
+export const waystone=`Item Class: Waystones
+Rarity: Rare
+Hex March
+Waystone (Tier 10)
+--------
+Waystone Tier: 10
+--------
+Players cannot Regenerate Life, Mana or Energy Shield
+Monsters have 110% increased Critical Hit Chance
+25% increased Pack Size
+--------`
+
+test('English advanced item copy, range normalization and DPS',()=>{
+ const item=parseItem(weapon.replaceAll('\n','\r\n'))
+ assert.equal(item.base,'Dualstring Bow')
+ assert.equal(item.pdps,40.5)
+ assert.equal(item.edps,48)
+ assert.deepEqual(item.mods.map(row=>[row.text,row.tier]),[['+42 to maximum Life',2],['18% increased Attack Speed',3]])
+ const [life]=matchStats(item,[{id:'explicit',entries:[{id:'explicit.life',text:'# to maximum Life'}]}])
+ assert.equal(life.id,'explicit.life')
+ assert.deepEqual(tradeQuery(item,[life]).query.stats[0].filters,[{id:'explicit.life',value:{min:42}}])
+ assert.equal(parseItem('unrelated log'),null)
+})
+test('combination warnings attach to matching modifiers',()=>{
+ const map=parseItem(waystone)
+ assert.equal(map.kind,'waystone')
+ const result=checkMap(map,[{pattern:'critical && cannot regenerate',level:'danger',reason:'test'}])
+ assert.equal(result.status,'danger')
+ assert.deepEqual(result.rows.map(row=>row.level),['danger','danger','unknown'])
+})
+test('Client.txt instance, zone and trading coordinates',()=>{
+ const head='2026/11/30 14:08:26 123 [INFO Client 42] '
+ assert.equal(parseLog(head+'You have entered The Riverbank.').name,'The Riverbank')
+ assert.equal(parseLog(head+'Generating level 75 area "MapCrypt" with seed 1234').seed,'1234')
+ const trade=parseLog(head+'@From <Guild> Exile: Hi, I would like to buy your Glass Shank listed for 2 divine in Standard (stash tab "Trade"; position: left 2, top 4)')
+ assert.deepEqual([trade.type,trade.player,trade.item,trade.price,trade.league,trade.tab,trade.x,trade.y],['trade','Exile','Glass Shank','2 divine','Standard','Trade',2,4])
+ assert.equal(parseLog(head+'@From Exile: Hi friend'),null)
+})
+test('currency market conversion and unpriced stock',()=>{
+ const rates=parseRates({updated:'2026-11-30',data:{core:{primary:'divine',rates:{chaos:2.5},items:[{id:'exalted',name:'Exalted Orb'}]},lines:[{id:'exalted',primaryValue:.02}]}})
+ assert.equal(rates[0].chaos,.05)
+ assert.deepEqual(inventoryValue(inventory('Exalted Orb; 30\nUnknown; 2'),rates),{total:.6,unknown:['Unknown']})
+ assert.throws(()=>inventory('Unknown; -3'))
+})
+test('search strings escape regex operators',()=>{
+ assert.equal(regexFor(['+Fire','Life','!Reflect']),'"\\+Fire|Life" !"Reflect"')
+})
