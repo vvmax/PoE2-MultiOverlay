@@ -28,7 +28,8 @@ export function parseItem(text) {
       if(/^Requirements:|^(Str|Dex|Int|Strength|Dexterity|Intelligence):|^(Place|Right click|Right-click|Shift click|Travel to|Can be|This item|Note:|Unusable|Limited to:)/i.test(line))continue
       if(!detail && !/\d|\((?:implicit|enchant|rune|fractured)\)$|^(Players|Monsters|Area|Bosses|Cannot|Hits|Damage|Enemies|Your)\b/i.test(line))continue
       const suffix=line.match(/\((implicit|enchant|rune|fractured|crafted|desecrated|augmented)\)$/i)?.[1]?.toLowerCase()
-      const type=suffix==='augmented'?'explicit':suffix|| (detail?.advanced.toLowerCase().includes('implicit')?'implicit':'explicit')
+      const advancedType=detail?.advanced.match(/\b(implicit|fractured|crafted|desecrated|rune)\b/i)?.[1]?.toLowerCase()
+      const type=(suffix==='augmented'?null:suffix)||advancedType||'explicit'
       const cleaned=line.replace(/\s*\((?:implicit|enchant|rune|fractured|crafted|desecrated|augmented)\)$/i,'').replace(/(\d)\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g,'$1')
       mods.push({text:cleaned,type,tier:detail?.tier||null})
     }
@@ -52,16 +53,55 @@ export function matchStats(item,groups){
     index.set(key,list)
   }
   return item.mods.map(mod=>{
-    const matches=index.get(mod.type+':'+statKey(mod.text))||[]
+    const matches=[...new Map((index.get(mod.type+':'+statKey(mod.text))||[]).map(entry=>[entry.id,entry])).values()]
     const numbers=(mod.text.match(numberPattern)||[]).map(Number)
     return {...mod,id:matches.length===1?matches[0].id:null,min:numbers.length===1?numbers[0]:null}
   })
 }
-export function tradeQuery(item,selected=[]){
-  const query={status:{option:'online'},type:item.base,stats:[{type:'and',filters:selected.filter(stat=>stat.id).map(stat=>({id:stat.id,...(stat.min!==null && stat.min!==''?{value:{min:Number(stat.min)}}:{})}))}],filters:{}}
+export function suggestTradeStats(item, rows){
+  if(item.rarity!=='Rare'||item.kind!=='item')return {}
+  const useful=/maximum (life|mana|energy shield)|resistances?|movement speed|attack speed|adds .+ damage|increased physical damage|level of .+ skills/i
+  const candidates=rows.map((mod,index)=>({mod,index})).filter(({mod})=>mod.id && ['explicit','fractured'].includes(mod.type) &&
+    (mod.tier!==null || useful.test(mod.text)) && (mod.min===null || mod.min>0))
+  candidates.sort((a,b)=>(a.mod.tier??99)-(b.mod.tier??99))
+  const selected={}
+  const seen=new Set()
+  for(const {mod,index} of candidates){
+    if(seen.has(mod.id))continue
+    seen.add(mod.id)
+    selected[index]={...mod,min:mod.min==null?'':Math.floor(mod.min*.8*100)/100,max:''}
+    if(seen.size===2)break
+  }
+  return selected
+}
+
+export function tradeQuery(item,selected=[],options={}){
+  const finite=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))
+  const statFilters=selected.filter(stat=>stat.id).map(stat=>{
+    const value={}
+    if(finite(stat.min))value.min=Number(stat.min)
+    if(finite(stat.max))value.max=Number(stat.max)
+    if(value.min>value.max)throw Error('Минимум модификатора больше максимума.')
+    return {id:stat.id,...(Object.keys(value).length?{value}:{})}
+  })
+  const query={status:{option:options.status==='any'?'any':'online'},stats:[{type:'and',filters:statFilters}],filters:{}}
+  const add=(group,key,value)=>{
+    query.filters[group]??={filters:{}}
+    query.filters[group].filters[key]=value
+  }
+  if(options.sameBase!==false||item.rarity!=='Rare')query.type=item.base
   if(item.rarity==='Unique')query.name=item.name
-  if(['Rare','Magic','Normal'].includes(item.rarity))query.filters.type_filters={filters:{rarity:{option:item.rarity.toLowerCase()}}}
-  if(item.kind==='waystone' && Number(item.fields['Waystone Tier']))query.filters.map_filters={filters:{map_tier:{min:Number(item.fields['Waystone Tier'])}}}
+  if(['Rare','Magic','Normal'].includes(item.rarity))add('type_filters','rarity',{option:item.rarity.toLowerCase()})
+  const level=parseInt(item.fields['Item Level'],10)
+  if(options.itemLevel&&level>0)add('type_filters','ilvl',{min:level})
+  const tier=parseInt(item.fields['Waystone Tier'],10)
+  if(item.kind==='waystone' && tier>0)add('map_filters','map_tier',{min:tier,max:tier})
+  if(options.corrupted)add('misc_filters','corrupted',{option:item.flags.includes('Corrupted')?'true':'false'})
+  const gemLevel=parseInt(item.fields.Level,10)
+  if(/gems$/i.test(item.itemClass) && gemLevel>0)add('misc_filters','gem_level',{min:gemLevel,max:gemLevel})
+  if(options.weaponDps&&item.pdps+item.edps+item.cdps>0){
+    add('equipment_filters','dps',{min:Math.floor((item.pdps+item.edps+item.cdps)*.9)})
+  }
   return {query,sort:{price:'asc'}}
 }
 export const defaultRules=[

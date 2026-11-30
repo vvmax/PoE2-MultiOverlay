@@ -1,4 +1,4 @@
-import {parseItem,matchStats,tradeQuery,defaultRules,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor,parsePob} from './domain.mjs'
+import {parseItem,matchStats,tradeQuery,suggestTradeStats,defaultRules,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor,parsePob} from './domain.mjs'
 import {translate,translateTree} from './english.mjs'
 import {craft} from './data.mjs'
 
@@ -25,6 +25,7 @@ let state=structuredClone(defaultState)
 let view='home', copied='', item=null, comparison=null, selected={}, stats=null, listings=null, leagueList=[]
 let rateType='Currency', rateFilter='', rateFavoritesOnly=false, guide=[], guideQuery='', activeRoute='', pendingInstance=null, lastLine=0
 let panelObserver, saving=Promise.resolve(), eventBusy=false, toastTimer, busy='', logError='', logStatus='', lastPollError=''
+let tradeOptions={}, catalogRequest, catalogError='', itemRevision=0, tradeLeague=''
 let tradeError='', craftPool=null, craftBase='', affixQuery='', craftItemLevel=0
 const readChannel=new BroadcastChannel('poe-overlay-local')
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))
@@ -112,32 +113,59 @@ function itemCard(){
 }
 function statRows(){
  const rows=stats?matchStats(item,stats):item.mods
- return listing(rows.map((mod,index)=>'<div class="entry statline">'+(mod.id?'<input aria-label="Включить мод в поиск" type="checkbox" data-stat="'+index+'" '+(selected[index]?'checked':'')+'>':'<span aria-hidden="true">·</span>')+'<span>'+e(mod.text)+(mod.tier?'<small>T'+mod.tier+'</small>':'')+'</span>'+(mod.id&&mod.min!==null?'<input aria-label="Минимум для '+e(mod.text)+'" name="min-'+index+'" type="number" step="any" value="'+e(selected[index]?.min??mod.min)+'">':'')+'</div>'),'Модификаторы в тексте отсутствуют.')
+ return listing(rows.map((mod,index)=>{
+  const bounds=selected[index]
+  const label=mod.id||!stats?(mod.tier?'T'+mod.tier:''):'Нет фильтра Trade'
+  return '<div class="entry statline">'+(mod.id?'<input aria-label="Включить мод в поиск" type="checkbox" data-stat="'+index+'" '+(bounds?'checked':'')+'>':'<span aria-hidden="true">·</span>')+
+    '<span>'+e(mod.text)+(label?'<small>'+e(label)+'</small>':'')+'</span>'+
+    (mod.id&&mod.min!==null?['min','max'].map(bound=>'<input aria-label="'+(bound==='min'?'Минимум для ':'Максимум для ')+e(mod.text)+'" name="'+bound+'-'+index+'" placeholder="'+(bound==='min'?'Мин.':'Макс.')+'" type="number" step="any" value="'+e(bounds?.[bound]??'')+'">').join(''):'')+'</div>'
+ }),'Модификаторы в тексте отсутствуют.')
+}
+function checkOption(name,label){
+ return '<label><input type="checkbox" data-trade-option="'+name+'" '+(tradeOptions[name]?'checked':'')+'> '+e(label)+'</label>'
+}
+function tradeControls(){
+ const options=(item.rarity==='Rare'?checkOption('sameBase','Та же база'):'')+
+  (item.fields['Item Level']?checkOption('itemLevel','Не ниже уровня предмета'):'')+
+  checkOption('corrupted','То же осквернение')+
+  (item.pdps+item.edps+item.cdps>0?checkOption('weaponDps','Похожий DPS'):'')
+ const catalog=stats?'':catalogRequest?empty('Загрузка фильтров Trade…'):catalogError?
+   '<p class="warn">'+e(catalogError)+'</p>'+btn('Повторить загрузку фильтров','get-stats'):''
+ return '<div class="stack"><div class="row">'+select('Лига поиска','trade-league',
+  [...new Set([state.league,...leagueList])].map(league=>[league,league]),tradeLeague||state.league)+
+ '<label><input type="checkbox" data-trade-option="offline" '+(tradeOptions.offline?'checked':'')+'> Включить офлайн</label></div>'+
+ '<div class="row">'+options+'</div>'+catalog+
+ '<details '+(item.rarity==='Rare'?'open':'')+'><summary>Модификаторы и фильтры</summary>'+
+ (stats&&item.rarity==='Rare'?'<div class="row">'+btn('Подобрать моды','suggest-stats')+btn('Сбросить моды','reset-stats')+'</div>':'')+
+ statRows()+'</details></div>'
 }
 function listingResults(){
- if(tradeError)return '<p class="danger">'+e(tradeError)+'</p>'+external('Открыть официальный Trade',tradeSite())
+ if(tradeError)return '<section data-trade-result><p class="danger">'+e(tradeError)+'</p>'+external('Открыть официальный Trade',tradeSite())+'</section>'
  if(!listings)return ''
- const rows=(listings.listings?.result||[]).filter(row=>row.listing?.price)
+ const rows=(listings.listings?.result||[]).filter(row=>row?.listing?.price)
  const buckets=new Map()
  for(const row of rows){
   const price=row.listing.price
   if(!buckets.has(price.currency))buckets.set(price.currency,[])
   buckets.get(price.currency).push(price.amount)
  }
- const group=[...buckets].sort((a,b)=>b[1].length-a[1].length)[0]
- const sample=group?.[1].sort((a,b)=>a-b)||[]
- const middle=Math.floor(sample.length/2)
- const median=sample.length?(sample[middle]+sample[Math.floor((sample.length-1)/2)])/2:null
- return '<section class="stack"><div><strong>'+e(listings.total)+' совпадений · '+e(state.league)+'</strong><small class="muted"> · '+date(listings.time)+'</small></div>'
-  +(median==null?'':sample.length<3?'<p class="muted">Мало сопоставимых лотов ('+sample.length+').</p>':'<p>Медиана '+decimal(median)+' '+e(group[0])+' по '+sample.length+' выставленным лотам в этой валюте.</p>')
+ const sellers=new Set(rows.map(row=>row.listing.account?.name).filter(Boolean))
+ const summaries=[...buckets].map(([currency,amounts])=>{
+   amounts.sort((a,b)=>a-b)
+   return tag(decimal(amounts[0])+(amounts.length>1&&amounts.at(-1)!==amounts[0]?'–'+decimal(amounts.at(-1)):'')+' '+currency+' · '+amounts.length)
+ }).join('')
+ return '<section class="stack" data-trade-result><div><strong>'+e(listings.total)+' совпадений · '+e(listings.league)+'</strong><small class="muted"> · '+date(listings.time)+'</small></div>'+
+  '<div class="tag-list">'+summaries+'</div>'+
+  (rows.length?'<small>'+e(rows.length)+' лотов в выборке · '+e(sellers.size)+' продавцов</small>':'')+
+  (listings.broad?'<p class="warn">Поиск без аффиксов. Цены показывают общий рынок, а редкие вещи могут стоить иначе.</p>':'')
   +(listings.warning?'<p class="warn">'+e(listings.warning)+'</p>':'')
-  +listing(rows.map(row=>listRow(row.item?.name||row.item?.typeLine||'Выставленный лот',row.listing.price.amount+' '+row.listing.price.currency+' · '+(row.listing.account?.name||''))),'Нет лотов с опубликованной ценой.')
+  +listing(rows.map(row=>listRow(row.item?.name||row.item?.typeLine||'Выставленный лот',row.listing.price.amount+' '+row.listing.price.currency+' · '+(row.listing.account?.name||'')+(row.listing.indexed?' · '+date(row.listing.indexed):''))),'Нет лотов с опубликованной ценой.')
   +external('Открыть этот поиск',listings.url)+'</section>'
 }
-function tradeSite(){return 'https://www.pathofexile.com/trade2/search/poe2/'+encodeURIComponent(state.league)}
+function tradeSite(){return 'https://www.pathofexile.com/trade2/search/poe2/'+encodeURIComponent(tradeLeague||state.league)}
 function itemView(){
- const result=item?'<div class="stack">'+itemCard()+'<div class="row">'+btn(busy==='trade'?'Поиск…':'Найти похожие лоты','trade-search',true,busy?'disabled':'')+btn('☆','favorite-item',false,'aria-label="Сохранить в избранное"')+external('Trade',tradeSite())+'</div>'
-  +listingResults()+'<details '+(mode==='main'?'open':'')+'><summary>Модификаторы и фильтры</summary>'+(!stats?btn(busy==='stats'?'Загрузка…':'Загрузить фильтры Trade','get-stats',false,busy?'disabled':''):'')+statRows()+'</details></div>':''
+ const result=item?'<div class="stack">'+itemCard()+'<div class="row">'+btn(busy==='trade'?'Поиск…':'Найти похожие лоты','trade-search',true,(busy||(catalogRequest&&item.rarity==='Rare'))?'disabled':'')+btn('☆','favorite-item',false,'aria-label="Сохранить в избранное"')+external('Trade',tradeSite())+'</div>'
+  +listingResults()+tradeControls()+'</div>':''
  if(mode==='panel')return itemInput()+result
  return '<div class="grid two">'+card('Предмет',itemInput()+result)+card('Избранное и история',listing(state.favorites.slice(0,12).map(row=>listRow(row.name,date(row.time),'<div class="row">'+actionValue('Открыть','history-item',row.id)+actionValue('Убрать','remove-favorite',row.id)+'</div>')),'Избранных предметов пока нет.')+'<h3>Последние запросы</h3>'+listing(state.history.slice(0,15).map(row=>listRow(row.name,date(row.time),actionValue('Открыть','history-item',row.id))),'История пока пуста.'))+'</div>'
 }
@@ -359,16 +387,31 @@ function setItem(text){
  const next=parseItem(text)
  copied=text
  item=next
- selected={}
+ itemRevision++
+ tradeOptions={sameBase:true}
+ selected=next&&stats?suggestTradeStats(next,matchStats(next,stats)):{}
+ if(next && view==='item' && !stats)void getStats()
  listings=null
  tradeError=''
  if(!item&&mode==='main')notify('Нужен английский текст предмета из PoE 2.')
 }
 async function getStats(){
- busy='stats';render()
- try { stats=(await api('trade/stats')).result||[] }
- catch(error){notify('Справочник Trade: '+error.message)}
- finally {busy='';render()}
+ if(stats||catalogRequest)return catalogRequest
+ catalogError=''
+ catalogRequest=api('trade/stats').then(data=>{
+  stats=data.result||[]
+  if(item)selected=suggestTradeStats(item,matchStats(item,stats))
+ }).catch(error=>{catalogError='Справочник Trade: '+error.message}).finally(()=>{
+  catalogRequest=null
+  if(view==='item')render()
+ })
+ return catalogRequest
+}
+function updateTradeFilters(){
+ itemRevision++
+ listings=null
+ tradeError=''
+ app.querySelector('[data-trade-result]')?.remove()
 }
 function pushItem(kind){
  if(!item)return
@@ -382,12 +425,20 @@ function addItemRow(kind,row){
  store()
 }
 async function findListings(){
- if(!item)return
- const search=tradeQuery(item,Object.values(selected))
- busy='trade';listings=null;tradeError='';render()
- try {listings={...await api('trade','POST',{league:state.league,query:search}),time:Date.now()};pushItem('history')}
- catch(error){tradeError='Trade недоступен: '+error.message}
- finally {busy='';render()}
+ if(!item||busy)return
+ const league=tradeLeague||state.league
+ const modifiers=Object.values(selected)
+ const search=tradeQuery(item,modifiers,{...tradeOptions,status:tradeOptions.offline?'any':'online'})
+ if(tradeOptions.sameBase===false&&!modifiers.length&&!tradeOptions.weaponDps)throw Error('Для поиска по разным базам выберите моды или DPS.')
+ const broad=item.rarity==='Rare'&&!modifiers.length&&!tradeOptions.weaponDps
+ busy='trade';updateTradeFilters();const revision=itemRevision;render()
+ try{
+  const response=await api('trade','POST',{league,query:search})
+  if(revision!==itemRevision||league!==(tradeLeague||state.league))return
+  listings={...response,league,broad,time:Date.now()}
+  pushItem('history')
+ }catch(error){if(revision===itemRevision)tradeError='Trade недоступен: '+error.message}
+ finally {busy='';if(view==='item')render()}
 }
 async function refreshRates(){
  busy='rates';render()
@@ -437,7 +488,9 @@ function endRun(){
 const actions={
  'parse-item':()=>{setItem(app.querySelector('[name=item-text]')?.value||'');render()},
  'paste-item':async()=>{setItem(await readClipboard());render()},
- 'get-stats':getStats,
+ 'get-stats':()=>{void getStats();render()},
+ 'suggest-stats':()=>{selected=suggestTradeStats(item,matchStats(item,stats));updateTradeFilters();render()},
+ 'reset-stats':()=>{selected={};updateTradeFilters();render()},
  'trade-search':findListings,
  'favorite-item':()=>{pushItem('favorites');render();notify('Предмет сохранён')},
  'history-item':key=>{const row=[...state.favorites,...state.history].find(row=>row.id===key);if(row){setItem(row.text);render()}},
@@ -486,6 +539,7 @@ const forms={
  settings:async data=>{
   const league=requireText(data,'league')
   if(league!==state.league)finishRun()
+  tradeLeague=''
   state.league=league;state.path=text(data,'path');state.language=text(data,'language')
   listings=null;tradeError=''
   await saveSettings()
@@ -598,23 +652,29 @@ app.addEventListener('input',event=>{
    if(container&&state.language==='en')translateTree(container)
  }
  if(element.name==='rate-filter'){rateFilter=element.value;rateTableRefresh()}
- if(element.name.startsWith('min-')){
-   const index=element.name.slice(4)
-   if(selected[index])selected[index].min=element.value
+ const bound=element.name?.match(/^(min|max)-(\d+)$/)
+ if(bound){
+   const [,key,index]=bound
+   const current=selected[index]||matchStats(item,stats)[index]
+   if(!current?.id)return
+   selected[index]={...current,...(!selected[index]?{min:'',max:''}:{}),[key]:element.value}
+   app.querySelector('[data-stat="'+index+'"]').checked=true
+   updateTradeFilters()
  }
 })
 app.addEventListener('change',async event=>{
  const element=event.target
  if(element.name==='rate-type'){rateType=element.value;render();return}
  if(element.name==='rate-favorites-only'){rateFavoritesOnly=element.checked;rateTableRefresh();return}
+ if(element.name==='trade-league'){tradeLeague=element.value;updateTradeFilters();return}
+ if(element.dataset.tradeOption){tradeOptions[element.dataset.tradeOption]=element.checked;updateTradeFilters();return}
  if(element.dataset.stat!==undefined){
    const index=Number(element.dataset.stat)
    if(element.checked){
      const mod=matchStats(item,stats)[index]
-     const input=app.querySelector('[name=min-'+index+']')
-     selected[index]={...mod,min:input?input.value:mod.min}
+     selected[index]={...mod,min:app.querySelector('[name=min-'+index+']')?.value||'',max:app.querySelector('[name=max-'+index+']')?.value||''}
    }else delete selected[index]
-   return
+   updateTradeFilters();return
  }
  if(element.dataset.progress){toggleProgress(element.dataset.progress,element.checked);if(mode==='main')render();return}
  if(element.name==='filter-file'){
@@ -706,7 +766,7 @@ readChannel.onmessage=event=>{
  }else if(mode==='panel'&&message.type==='state'){
    const changedLeague=state.league!==message.state.league
    state={...defaultState,...message.state}
-   if(changedLeague){listings=null;tradeError=''}
+   if(changedLeague){tradeLeague='';updateTradeFilters()}
    if(['campaign','runs','maps','trades','rates'].includes(view)&&!app.contains(document.activeElement))render()
  }
 }
@@ -749,10 +809,11 @@ export async function start(){
    const data=tasks[1].value
    guide=data.steps.filter(row=>row.zone && row.goal).map(row=>({...row,act:data.acts[row.act]||'Campaign',reward:row.permanent?'Постоянный бонус':row.optional?'Необязательная цель':''}))
  }
+ api('trade/leagues').then(data=>{leagueList=(data.result||[]).map(row=>row.id);const options=app.querySelector('#league-options');if(options)options.innerHTML=leagueList.map(league=>'<option value="'+e(league)+'">').join('');const control=app.querySelector('[name=trade-league]');if(control){const value=tradeLeague||state.league;control.replaceChildren(...[...new Set([state.league,...leagueList])].map(league=>new Option(league,league)));control.value=value}}).catch(()=>{})
  if(mode==='panel'){view='item';render();setInterval(tick,500);return}
  if(state.active?.enteredAt){state.active.enteredAt=null;store()}
  render()
- api('trade/leagues').then(data=>{leagueList=(data.result||[]).map(row=>row.id);const options=app.querySelector('#league-options');if(options)options.innerHTML=leagueList.map(league=>'<option value="'+e(league)+'">').join('')}).catch(()=>{})
+
  saveSettings(false).catch(error=>notify(error.message))
  void pollEvents()
  setInterval(()=>{

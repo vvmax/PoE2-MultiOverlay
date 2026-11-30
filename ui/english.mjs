@@ -56,6 +56,21 @@ Client.txt подключён|Client.txt connected
 Убрать|Remove
 Поиск…|Searching…
 Найти похожие лоты|Find similar listings
+Та же база|Same base
+Не ниже уровня предмета|At least this item level
+То же осквернение|Same corruption state
+Похожий DPS|Similar DPS
+Включить офлайн|Include offline listings
+Подобрать моды|Suggest modifiers
+Сбросить моды|Clear modifiers
+Загрузка фильтров Trade…|Loading Trade filters…
+Повторить загрузку фильтров|Retry loading filters
+Нет фильтра Trade|No Trade filter
+Лига поиска|Search league
+Мин.|Min.
+Макс.|Max.
+Поиск без аффиксов. Цены показывают общий рынок, а редкие вещи могут стоить иначе.|This search has no affix filters. Individual rare items can sell for different prices.
+Для поиска по разным базам выберите моды или DPS.|Choose modifiers or DPS before searching across bases.
 Сохранить в избранное|Add to favorites
 Модификаторы и фильтры|Modifiers and filters
 Загрузить фильтры Trade|Load Trade filters
@@ -268,7 +283,7 @@ Ctrl+C копирует предмет в игре. Esc закрывает ка�
 По умолчанию|Default
 `.trim().split('\n').map(line=>line.split('|')))
 const fragments = [
- [/^Минимум для /,'Minimum for '],[/^Избранное · /,'Favorite · '],[/^Требуемый уровень /,'Required level '],
+ [/^(\d+) лотов в выборке · (\d+) продавцов$/,'$1 sampled listings · $2 sellers'],[/^Максимум для /,'Maximum for '],[/^Минимум для /,'Minimum for '],[/^Избранное · /,'Favorite · '],[/^Требуемый уровень /,'Required level '],
  [/^Смертей: /,'Deaths: '],[/^Результат · /,'Results · '],[/^Правка · /,'Edit · '],
  [/^Отмечено (\d+) из (\d+)$/,'$1 of $2 complete'],[/^(\d+) совпадений · /,'$1 matches · '],
  [/^(\d+) забегов/,'$1 runs'],[/^(\d+) камней$/,'$1 gems'],[/^(\d+) предметов$/,'$1 items'],

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseItem,matchStats,tradeQuery,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor} from '../ui/domain.mjs'
+import {parseItem,matchStats,tradeQuery,suggestTradeStats,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor} from '../ui/domain.mjs'
 
 export const weapon=`Item Class: Bows
 Rarity: Rare
@@ -63,4 +63,26 @@ test('currency market conversion and unpriced stock',()=>{
 })
 test('search strings escape regex operators',()=>{
  assert.equal(regexFor(['+Fire','Life','!Reflect']),'"\\+Fire|Life" !"Reflect"')
+})
+
+
+test('price check suggests comparable rare affixes and respects explicit query bounds',()=>{
+  const item=parseItem(weapon)
+  const groups=[{id:'explicit',entries:[
+    {id:'explicit.life',text:'# to maximum Life'},
+    {id:'explicit.speed',text:'#% increased Attack Speed'}
+  ]}]
+  const rows=matchStats(item,groups)
+  const selected=Object.values(suggestTradeStats(item,rows))
+  assert.deepEqual(selected.map(({id,min})=>[id,min]),[['explicit.life',33.6],['explicit.speed',14.4]])
+  selected[0].max=48
+  const {query}=tradeQuery(item,selected,{status:'any',sameBase:false,itemLevel:true,weaponDps:true,corrupted:true})
+  assert.equal(query.type,undefined)
+  assert.equal(query.status.option,'any')
+  assert.deepEqual(query.stats[0].filters[0].value,{min:33.6,max:48})
+  assert.equal(query.filters.type_filters.filters.ilvl.min,75)
+  assert.equal(query.filters.equipment_filters.filters.dps.min,79)
+  assert.equal(query.filters.misc_filters.filters.corrupted.option,'false')
+  assert.throws(()=>tradeQuery(item,[{id:'explicit.life',min:50,max:40}]))
+  assert.deepEqual(suggestTradeStats({...item,rarity:'Unique'},rows),{})
 })

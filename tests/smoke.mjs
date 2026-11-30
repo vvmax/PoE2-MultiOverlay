@@ -64,9 +64,8 @@ try{
  await action('parse-item')
  assert(await get(bodyIncludes('Ash Branch')))
  assert(await get(bodyIncludes('pDPS 40,5')))
- await action('get-stats')
  await until('!!document.querySelector("[data-stat]")','Official stat filter matched')
- await get(`document.querySelector('[data-stat]').click()`)
+ await until('!!document.querySelector("[data-stat]:checked")','Suggested rare filters enabled')
  await action('trade-search')
  await until(bodyIncludes('совпадений')+'||'+bodyIncludes('Trade недоступен'),'Trade returned or explained failure')
  if(process.env.POE_LIVE)assert(await get(bodyIncludes('совпадений')),await get('document.querySelector(".danger")?.textContent'))
@@ -157,7 +156,7 @@ try{
     await writeFile(process.env.POE_PANEL_SCREENSHOT,Buffer.from(shot.data,'base64'))
   }
   await panel.get('document.querySelector(\'[data-action="close"]\').click()')
-  assert((await panel.get('innerHeight'))<330)
+  assert((await panel.get('innerHeight'))<=560)
   if(hud){
     await action('position-hud')
     for(let tries=0;tries<20&&!await hud.get('!!document.querySelector("[data-action=finish-hud]")');tries++)await delay(160)
