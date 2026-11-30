@@ -61,13 +61,7 @@ func main() {
 	address := "http://" + listener.Addr().String()
 	stateFile := filepath.Join(dir, "state.json")
 	mux := http.NewServeMux()
-	ui := http.FileServer(http.FS(assets))
-	mux.HandleFunc("/ui/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		ui.ServeHTTP(w, r)
-	})
+	mux.Handle("/ui/", staticUI())
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != listener.Addr().String() || r.Header.Get("X-Overlay-Key") != token {
 			http.Error(w, "Forbidden", 403)
@@ -242,4 +236,22 @@ func waitForParent() {
 	}
 	for range time.Tick(time.Hour) {
 	}
+}
+
+func staticUI() http.Handler {
+	ui := http.FileServer(http.FS(assets))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		switch filepath.Ext(r.URL.Path) {
+		case ".js", ".mjs":
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		case ".css":
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		case ".json":
+			w.Header().Set("Content-Type", "application/json")
+		}
+		ui.ServeHTTP(w, r)
+	})
 }

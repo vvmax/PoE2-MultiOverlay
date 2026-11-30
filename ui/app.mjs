@@ -51,8 +51,8 @@ const allRates=()=>state.rates.filter(rate=>rate.league===state.league)
 
 function local(message){return state.language==='en'?translate(message):message}
 function notify(message){toast.textContent=local(message);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.textContent=''},4200)}
-async function api(path,method='GET',data){
-  const response=await fetch('/api/'+path,{method,headers:{'X-Overlay-Key':token,...(data===undefined?{}:{'Content-Type':'application/json'})},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'})
+async function api(path,method='GET',data,signal){
+  const response=await fetch('/api/'+path,{method,headers:{'X-Overlay-Key':token,...(data===undefined?{}:{'Content-Type':'application/json'})},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',signal})
   if(!response.ok)throw Error((await response.text()).trim()||'HTTP '+response.status)
   return response.json()
 }
@@ -62,8 +62,8 @@ function store(){
   saving=saving.catch(()=>{}).then(()=>api('state','PUT',snapshot)).then(()=>readChannel.postMessage({type:'state',state:snapshot}))
     .catch(error=>notify('Хранилище: '+error.message))
 }
-async function saveSettings(){
-  store()
+async function saveSettings(persist=true){
+  if(persist)store()
   await api('config','PUT',{path:state.path})
   const failures=await bridge?.configure(state)
   if(failures?.length)notify('Хоткеи заняты или неверны: '+failures.join(', '))
@@ -711,7 +711,7 @@ readChannel.onmessage=event=>{
  }
 }
 
-async function start(){
+export async function start(){
  if(mode==='hud'){
    bridge?.onHud(model=>{
      const label=model.language==='en'?'Save position':'Сохранить положение'
@@ -742,9 +742,9 @@ async function start(){
       app.querySelector('.primary')?.focus({preventScroll:true})
    })
  }
- const tasks=await Promise.allSettled([api('state'),fetch('guide.json').then(response=>response.json())])
+ const tasks=await Promise.allSettled([api('state','GET',undefined,AbortSignal.timeout(5000)),fetch('guide.json',{signal:AbortSignal.timeout(5000)}).then(response=>response.json())])
  if(tasks[0].status==='fulfilled')state={...state,...tasks[0].value,hotkeys:{...defaultState.hotkeys,...tasks[0].value.hotkeys}}
- else notify('Не удалось прочитать локальное состояние: '+tasks[0].reason.message)
+ else throw Error('Не удалось прочитать локальное состояние: '+tasks[0].reason.message)
  if(tasks[1].status==='fulfilled'){
    const data=tasks[1].value
    guide=data.steps.filter(row=>row.zone && row.goal).map(row=>({...row,act:data.acts[row.act]||'Campaign',reward:row.permanent?'Постоянный бонус':row.optional?'Необязательная цель':''}))
@@ -753,12 +753,11 @@ async function start(){
  if(state.active?.enteredAt){state.active.enteredAt=null;store()}
  render()
  api('trade/leagues').then(data=>{leagueList=(data.result||[]).map(row=>row.id);const options=app.querySelector('#league-options');if(options)options.innerHTML=leagueList.map(league=>'<option value="'+e(league)+'">').join('')}).catch(()=>{})
- await saveSettings().catch(error=>notify(error.message))
- await pollEvents()
+ saveSettings(false).catch(error=>notify(error.message))
+ void pollEvents()
  setInterval(()=>{
     if(state.active?.enteredAt){state.active.seconds=elapsed(state.active);state.active.enteredAt=Date.now();store()}
  },15000)
  setInterval(pollEvents,850)
  setInterval(tick,500)
 }
-start().catch(error=>{app.textContent=error.message})
