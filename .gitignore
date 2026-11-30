@@ -1,0 +1,4 @@
+/release/
+*.zip
+*.exe
+__pycache__/
