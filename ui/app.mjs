@@ -29,6 +29,7 @@ let view='home', copied='', item=null, comparison=null, selected={}, stats=null,
 let rateType='Currency', rateFilter='', rateFavoritesOnly=false, guide=[], guideQuery='', activeRoute='', pendingInstance=null, lastLine=0
 let panelObserver, saving=Promise.resolve(), eventBusy=false, toastTimer, busy='', logError='', logStatus='', lastPollError=''
 let tradeOptions={}, catalogRequest, catalogError='', itemRevision=0, tradeLeague=''
+let captureError='', pendingAutoSearch=false
 let tradeError='', craftPool=null, craftBase='', affixQuery='', craftItemLevel=0
 const readChannel=new BroadcastChannel('poe-overlay-local')
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))
@@ -110,7 +111,7 @@ function home(){
   (shortcuts.length?card('В игре','<div class="tag-list">'+shortcuts.map(([,value])=>tag(value)).join('')+'</div>'):'')+'</div>'
 }
 function itemInput(label='Вставьте текст предмета'){
- if(mode==='panel')return item?'':'<p class="empty">Скопируйте предмет в игре через Ctrl+C и снова вызовите панель.</p>'
+ if(mode==='panel')return item?'':empty(captureError||'Наведите курсор на предмет и нажмите хоткей оценки.')
  return '<div class="stack">'+area(label,'item-text',copied,'spellcheck="false" placeholder="Item Class: …"')+'<div class="row">'+btn('Разобрать текст','parse-item',true)+btn('Вставить из буфера','paste-item')+'</div></div>'
 }
 const displayFields=()=>item?Object.entries(item.fields).filter(([key])=>['Item Level','Waystone Tier','Tablet Tier','Quality','Level','Sockets','Armour','Evasion Rating','Energy Shield'].includes(key)):[]
@@ -365,7 +366,7 @@ function settingsView(){
  field('Непрозрачность HUD','opacity',state.opacity,'type="number" step=".01" min=".3" max="1" required')+'</div>'+
  '<div class="formrow">'+Object.entries(state.hotkeys).filter(([key])=>enabled(key)).map(([key,value])=>field(intro[key][0],key,value,'maxlength="40"')).join('')+'</div>','Применить')+
  (bridge?'<div class="row">'+(enabled('item')?btn('Пример игровой панели','preview'):'')+btn('Разместить HUD','position-hud')+'</div>':'')+
- '<small>Ctrl+C копирует предмет в игре. Esc закрывает карточку. Пустой хоткей отключает действие.</small></div>')+'</div>'
+ '<small>Наведите курсор на предмет и нажмите хоткей оценки. Esc закрывает карточку. Пустой хоткей отключает действие.</small></div>')+'</div>'
 }
 const screens={home,item:itemView,rates:ratesView,maps:mapsView,campaign:campaignView,runs:()=>runsView()+runEdit(),trades:tradesView,stash:stashView,build:buildView,craft:craftView,notes:notesView,settings:settingsView}
 function render(){
@@ -433,6 +434,14 @@ function addItemRow(kind,row){
  state[kind]=[row,...state[kind].filter(old=>old.text!==row.text)].slice(0,kind==='history'?100:80)
  store()
 }
+async function autoSearch(){
+ if(!pendingAutoSearch||view!=='item'||!item||busy)return
+ const revision=itemRevision
+ if(item.rarity==='Rare'&&!stats)await getStats()
+ if(revision!==itemRevision||!pendingAutoSearch||view!=='item'||busy)return
+ pendingAutoSearch=false
+ await findListings()
+}
 async function findListings(){
  if(!item||busy)return
  const league=tradeLeague||state.league
@@ -447,7 +456,7 @@ async function findListings(){
   listings={...response,league,broad,time:Date.now()}
   pushItem('history')
  }catch(error){if(revision===itemRevision)tradeError='Trade недоступен: '+error.message}
- finally {busy='';if(view==='item')render()}
+ finally {busy='';if(view==='item')render();void autoSearch()}
 }
 async function refreshRates(){
  busy='rates';render()
@@ -823,12 +832,20 @@ export async function start(){
       view=Object.hasOwn(screens,payload.view)?payload.view:'item'
       try{state={...defaultState,...await api('state')}}catch(error){notify(error.message)}
       if(!enabled(view)){bridge?.hide();return}
+      pendingAutoSearch=false
       if(['item','maps'].includes(view)){
+        captureError={
+          'keys-held':'Отпустите клавиши хоткея и повторите оценку.',
+          blocked:'Игра не приняла команду копирования. Проверьте, что игра и оверлей запущены с одинаковыми правами.',
+          empty:'Предмет не скопирован. Наведите курсор на предмет и нажмите хоткей снова.'
+        }[payload.capture]||''
         const example='Item Class: Bows\nRarity: Rare\nAsh Branch\nDualstring Bow\n--------\nPhysical Damage: 27-51\nAttacks per Second: 1.45\n--------\nItem Level: 70\n--------\n+42 to maximum Life\n18% increased Attack Speed'
         setItem(payload.preview&&!parseItem(payload.text)?example:payload.text)
       }
       render()
       app.querySelector('.primary')?.focus({preventScroll:true})
+      pendingAutoSearch=!!payload.autoSearch&&!!item
+      void autoSearch()
    })
  }
  const tasks=await Promise.allSettled([api('state','GET',undefined,AbortSignal.timeout(5000)),fetch('guide.json',{signal:AbortSignal.timeout(5000)}).then(response=>response.json())])

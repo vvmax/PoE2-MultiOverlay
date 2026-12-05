@@ -43,14 +43,37 @@ function position(window, point, corner) {
   const y=corner ? (corner.startsWith('bottom')?bottom:area.y+14) : Math.max(area.y,Math.min(bottom,point.y+16))
   window.setPosition(Math.round(x),Math.round(y))
 }
-function showPanel(view, preview=false) {
+let panelRequest=0
+let copyingItem=false
+async function showPanel(view, preview=false) {
   if(moduleSettings[view]===false)return
+  if(!preview && panel.isFocused()){panelRequest++;panel.hide();return}
+  const takesItem=['item','maps'].includes(view)
+  if(!preview && !takesItem && !inGame)return
+  if(!preview && takesItem && copyingItem)return
+  const request=++panelRequest
+  const cursor=screen.getCursorScreenPoint()
+  let text=takesItem&&preview?clipboard.readText():''
+  let capture=''
+  if(!preview && takesItem){
+    copyingItem=true
+    try {
+      const address=new URL(url)
+      const response=await fetch(address.origin+'/api/copy-item',{
+        method:'POST',headers:{'X-Overlay-Key':address.hash.slice(1)},signal:AbortSignal.timeout(2000)
+      })
+      if(!response.ok)throw Error('Item capture failed')
+      capture=(await response.json()).status
+      if(capture==='copied')text=clipboard.readText()
+    } catch {capture='blocked'}
+    finally {copyingItem=false}
+    if(capture==='inactive'||capture==='busy')return
+  }
+  if(request!==panelRequest||quitting||panel.isDestroyed()||moduleSettings[view]===false)return
   panel.currentModule=view
-  if(!preview && !inGame && !panel.isFocused())return
-  if(!preview && panel.isFocused()){panel.hide();return}
-  panelPoint=screen.getCursorScreenPoint()
+  panelPoint=cursor
   position(panel,panelPoint,panelAnchor==='cursor'?null:panelAnchor)
-  panel.webContents.send('view',{view,text:['item','maps'].includes(view)?clipboard.readText():'',preview})
+  panel.webContents.send('view',{view,text,preview,capture,autoSearch:!preview&&view==='item'&&capture==='copied'})
   panel.preview=preview
   panel.show()
   panel.focus()

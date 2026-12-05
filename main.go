@@ -116,6 +116,8 @@ func main() {
 			logs.Path = config.Path
 			logs.Unlock()
 			fmt.Fprint(w, "{}")
+		case r.URL.Path == "/api/copy-item" && r.Method == "POST":
+			json.NewEncoder(w).Encode(map[string]string{"status": copyHoveredItem(r.Context())})
 		case r.URL.Path == "/api/foreground" && r.Method == "GET":
 			json.NewEncoder(w).Encode(gameForeground())
 		case r.URL.Path == "/api/events" && r.Method == "GET":

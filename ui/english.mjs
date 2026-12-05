@@ -47,7 +47,10 @@ Client.txt подключён|Client.txt connected
 Зона неизвестна|Zone unknown
 Ожидание Client.txt|Waiting for Client.txt
 Вставьте текст предмета|Paste item text
-Скопируйте предмет в игре через Ctrl+C и снова вызовите панель.|Copy an item with Ctrl+C in game and reopen this panel.
+Наведите курсор на предмет и нажмите хоткей оценки.|Hover over the item and press the price-check shortcut.
+Отпустите клавиши хоткея и повторите оценку.|Release the shortcut keys and try again.
+Игра не приняла команду копирования. Проверьте, что игра и оверлей запущены с одинаковыми правами.|The game did not accept the copy command. Check that the game and overlay run with the same privileges.
+Предмет не скопирован. Наведите курсор на предмет и нажмите хоткей снова.|No item was copied. Hover over the item and press the shortcut again.
 Разобрать текст|Parse item
 Вставить из буфера|Paste from clipboard
 Предмет|Item
@@ -256,7 +259,7 @@ Client.txt подключён|Client.txt connected
 Непрозрачность HUD|HUD opacity
 Пример игровой панели|Preview item panel
 Разместить HUD|Position HUD
-Ctrl+C копирует предмет в игре. Esc закрывает карточку. Пустой хоткей отключает действие.|Ctrl+C copies the item in game. Esc closes the panel. Clear a shortcut to disable it.
+Наведите курсор на предмет и нажмите хоткей оценки. Esc закрывает карточку. Пустой хоткей отключает действие.|Hover over the item and press the price-check shortcut. Esc closes the panel. Clear a shortcut to disable it.
 Скопировано|Copied
 Предмет сохранён|Item saved
 Параметры игры обновлены|Game settings updated
