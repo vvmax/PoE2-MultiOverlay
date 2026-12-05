@@ -1,4 +1,4 @@
-import {parseItem,matchStats,tradeQuery,suggestTradeStats,defaultRules,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor,parsePob} from './domain.mjs'
+import {parseItem,matchStats,tradeQuery,suggestTradeStats,defaultRules,checkMap,campaignFocus,parseLog,parseRates,inventory,inventoryValue,regexFor,parsePob} from './domain.mjs'
 import {translate,translateTree} from './english.mjs'
 import {craft} from './data.mjs'
 
@@ -17,7 +17,7 @@ const nav=[
 const modules=nav.filter(([key])=>key!=='home')
 const defaultState={
   modules:{},
-  league:'Standard',path:'',language:'ru',profile:'По умолчанию',profiles:{'По умолчанию':defaultRules},
+  league:'Standard',path:'',language:'ru',lastLoggedZone:null,profile:'По умолчанию',profiles:{'По умолчанию':defaultRules},
   hotkeys:{item:'Ctrl+D',maps:'Ctrl+Shift+D',campaign:'Ctrl+Shift+G',runs:'Ctrl+Shift+R',trades:'Ctrl+Shift+T',rates:'Ctrl+Shift+Y'},
   pinned:false,opacity:.94,scale:1,corner:'top-right',anchor:'cursor',
   history:[],favorites:[],rates:[],rateFavorites:[],trades:[],runs:[],active:null,zone:'',character:'Основной',progress:{},
@@ -209,14 +209,30 @@ function duration(seconds){
 }
 function routes(){return [...guide,...state.routeCustom]}
 function isCurrentRoute(row){return row.zone.toLowerCase()===state.zone.toLowerCase()}
-function currentRoute(){const rows=routes().filter(isCurrentRoute);return rows.find(row=>!state.progress[state.character]?.[row.id])||rows[0]}
+function campaignSelection(){
+ return campaignFocus(routes(),state.zone,state.progress[state.character])
+}
+function campaignGoal(){
+ const {current,next}=campaignSelection()
+ return current[0]?.goal||(next?next.zone+' · '+next.goal:'')
+}
+function trackingStatus(){
+ if(!state.path)return 'Автоотслеживание выключено. Подключите Client.txt в настройках.'
+ const zone=state.lastLoggedZone
+ if(logError)return 'Журнал: '+logError
+ return zone?'Последний переход: '+zone.name+' · '+new Date(zone.time).toLocaleTimeString(state.language==='en'?'en':'ru'):
+  'Ожидание перехода из Client.txt. Если зона не меняется, проверьте путь к журналу английского клиента.'
+}
 function campaignView(){
  const completion=Object.hasOwn(state.progress,state.character)?state.progress[state.character]:{}
  const route=routes()
- const current=route.filter(isCurrentRoute)
+ const {current,next}=campaignSelection()
  const filtered=route.filter(row=>(!activeRoute||row.act===activeRoute)&&(!guideQuery||[row.zone,row.goal,row.reward].join(' ').toLowerCase().includes(guideQuery.toLowerCase())))
  const rowHTML=row=>'<div class="entry row spread"><div><strong>'+e(row.zone)+'</strong> '+(isCurrentRoute(row)?tag('Текущая зона'):'')+'<small>'+e(row.goal)+'</small>'+(row.reward?'<small class="clear">'+e(row.reward)+'</small>':'')+(row.hint?'<small>'+e(row.hint)+'</small>':'')+'</div><label><input type="checkbox" data-progress="'+e(row.id)+'" '+(completion[row.id]?'checked':'')+'> Выполнено</label></div>'
- const summary='<div class="stack"><div>'+tag(state.character)+' '+tag(state.zone||'Зона неизвестна')+'</div>'+(current.length?current.map(rowHTML).join(''):empty(state.zone?'Для этой зоны нет подсказки. Можно добавить свою.':'Подключите Client.txt или выберите зону вручную.'))+'</div>'
+ const summary='<div class="stack" data-campaign-summary><div>'+tag(state.character)+' '+tag(state.zone||'Зона неизвестна')+'</div>'+
+  (current.length?current.map(rowHTML).join(''):next?'<div>'+tag('Следующий шаг')+rowHTML(next)+'</div>':
+   empty(route.some(isCurrentRoute)?'Задачи этой зоны отмечены.':state.zone?'Для этой зоны нет подсказки. Можно добавить свою.':'Подключите Client.txt или выберите зону вручную.'))+
+  '<small data-live="tracking">'+e(trackingStatus())+'</small></div>'
  if(mode==='panel')return summary
  const acts=[...new Set(route.map(row=>row.act))]
  return '<div class="grid two">'+card('Сейчас',summary+(bridge?btn('Показать карточку кампании','preview-campaign'):'')+'<div class="stack settings-foot">'+form('character',field('Профиль персонажа','name',state.character,'required maxlength="48"'),'Переключить')+
@@ -574,7 +590,9 @@ const forms={
   const league=requireText(data,'league')
   if(league!==state.league)finishRun()
   tradeLeague=''
-  state.league=league;state.path=text(data,'path');state.language=text(data,'language')
+  const path=text(data,'path')
+  if(path!==state.path)state.lastLoggedZone=null
+  state.league=league;state.path=path;state.language=text(data,'language')
   listings=null;tradeError=''
   await saveSettings()
   notify('Параметры игры обновлены')
@@ -760,7 +778,7 @@ async function pollEvents(){
      const parsed=parseLog(line.text)
      if(!parsed)continue
      if(parsed.type==='instance'){if(enabled('runs'))pendingInstance=parsed;continue}
-     if(parsed.type==='zone'){if(enabled('runs'))updateZone(parsed);else state.zone=parsed.name;rerender=rerender||['runs','campaign'].includes(view);modified=true}
+     if(parsed.type==='zone'){state.lastLoggedZone={name:parsed.name,time:parsed.time};if(enabled('runs'))updateZone(parsed);else state.zone=parsed.name;rerender=rerender||['runs','campaign'].includes(view);modified=true}
      if(parsed.type==='death'&&enabled('runs')&&state.active?.enteredAt){state.active.deaths++;modified=true}
      if(parsed.type==='trade'&&enabled('trades')){
        if(!state.trades.some(row=>row.player===parsed.player&&row.message===parsed.message&&Math.abs(parsed.time-row.time)<10000)){
@@ -773,20 +791,27 @@ async function pollEvents(){
    if(modified)store()
    if(rerender&& !app.contains(document.activeElement))render()
    else if(rerender && document.activeElement?.matches('button,input[type=checkbox]'))render()
+   else if(rerender&&view==='campaign'){
+     const content=document.createElement('template')
+     content.innerHTML=campaignView()
+     const summary=content.content.querySelector('[data-campaign-summary]')
+     if(state.language==='en')translateTree(summary)
+     app.querySelector('[data-campaign-summary]')?.replaceWith(summary)
+   }
    lastPollError=''
  }catch(error){
    if(error.message!==lastPollError){lastPollError=error.message;notify('Локальная служба: '+error.message)}
  }finally {eventBusy=false}
 }
 function tick(){
- for(const [key,value] of Object.entries({timer:duration(elapsed(state.active)),log:logStatus,top:state.zone||'Зона неизвестна'})){
+ for(const [key,value] of Object.entries({timer:duration(elapsed(state.active)),log:logStatus,tracking:trackingStatus(),top:state.zone||'Зона неизвестна'})){
    for(const node of app.querySelectorAll('[data-live='+key+']'))if(value)node.textContent=local(value)
  }
  if(mode==='main'){
    const note=enabled('notes')?state.notes.find(row=>row.pin&&!row.done):null
    const run=enabled('runs')?state.active:null
    bridge?.hud({time:enabled('runs')?duration(elapsed(run)):'',zone:state.zone||run?.zone||local('Ожидание зоны'),
-    goal:note?.title||(enabled('campaign')?currentRoute()?.goal:'')||'',language:state.language,status:run?local(run.enteredAt?'Забег':'Пауза'):'PoE 2'})
+    goal:note?.title||(enabled('campaign')?campaignGoal():'')||'',language:state.language,status:run?local(run.enteredAt?'Забег':'Пауза'):'PoE 2'})
  }
 }
 readChannel.onmessage=event=>{
@@ -801,10 +826,11 @@ readChannel.onmessage=event=>{
  }else if(mode==='panel'&&message.type==='state'){
    const changedLeague=state.league!==message.state.league
    const changedZone=state.zone!==message.state.zone
+   const changedProgress=JSON.stringify(state.progress[state.character])!==JSON.stringify(message.state.progress?.[message.state.character])
    state={...defaultState,...message.state}
    if(!enabled(view)){bridge?.hide();return}
    if(changedLeague){tradeLeague='';updateTradeFilters()}
-   if((view==='campaign'&&changedZone)||(['campaign','runs','maps','trades','rates'].includes(view)&&!app.contains(document.activeElement)))render()
+   if((view==='campaign'&&(changedZone||changedProgress))||(['campaign','runs','maps','trades','rates'].includes(view)&&!app.contains(document.activeElement)))render()
  }
 }
 

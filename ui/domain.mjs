@@ -123,6 +123,17 @@ export function checkMap(item,rules){
   })
   return {rows,status:rows.some(row=>row.level==='danger')?'danger':rows.some(row=>row.level==='warn')?'warn':rows.length && rows.every(row=>row.level==='ignore')?'clear':'unknown'}
 }
+export function campaignFocus(route, zone, completed={}){
+  const sameZone=row=>row.zone.trim().toLowerCase()===zone.trim().toLowerCase()
+  const current=route.filter(sameZone)
+  if(!current.length)return {current:[],next:null}
+  const lastDone=route.findLastIndex(row=>sameZone(row)&&completed[row.id])
+  const unfinished=current.filter(row=>!completed[row.id])
+  if(lastDone<0)return {current:unfinished,next:null}
+  const next=route.slice(lastDone+1).find(row=>!completed[row.id])
+  if(next&&!sameZone(next))return {current:[],next}
+  return {current:unfinished,next:null}
+}
 export function parseLog(line){
   const timestamp=line.match(/^(\d{4}\/\d\d\/\d\d) (\d\d:\d\d:\d\d)/)
   const time=timestamp?new Date(timestamp[1].replaceAll('/','-')+'T'+timestamp[2]).getTime():Date.now()

@@ -36,7 +36,7 @@
 Требуются Go 1.25+, Python 3 и архив `electron-v42.2.0-win32-x64.zip` из официального релиза Electron. Скрипт принимает путь к архиву и путь к результату. 
 
 ```sh
-python3 package-windows.py /path/to/electron-v42.2.0-win32-x64.zip ./PoE2-All-in-One-1.0.5-Windows-x64.zip
+python3 package-windows.py /path/to/electron-v42.2.0-win32-x64.zip ./PoE2-All-in-One-1.0.6-Windows-x64.zip
 ```
 
 `node tests/domain.test.mjs` проверяет разбор предмета, журнал, моды карт, валюты и строки поиска. `tests/smoke.mjs` запускает сквозные сценарии в экземпляре Electron с портом отладки, который задаётся через `POE_CDP`. Используйте отдельную папку тестового профиля.

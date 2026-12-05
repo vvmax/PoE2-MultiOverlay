@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseItem,matchStats,tradeQuery,suggestTradeStats,checkMap,parseLog,parseRates,inventory,inventoryValue,regexFor} from '../ui/domain.mjs'
+import {parseItem,matchStats,tradeQuery,suggestTradeStats,checkMap,campaignFocus,parseLog,parseRates,inventory,inventoryValue,regexFor} from '../ui/domain.mjs'
 
 export const weapon=`Item Class: Bows
 Rarity: Rare
@@ -85,4 +85,17 @@ test('price check suggests comparable rare affixes and respects explicit query b
   assert.equal(query.filters.misc_filters.filters.corrupted.option,'false')
   assert.throws(()=>tradeQuery(item,[{id:'explicit.life',min:50,max:40}]))
   assert.deepEqual(suggestTradeStats({...item,rarity:'Unique'},rows),{})
+})
+
+test('completed campaign objective points to the next area before travel',()=>{
+  const route=[
+    {id:'miller',zone:'The Riverbank'},
+    {id:'renly',zone:'Clearfell Encampment'},
+    {id:'beira',zone:'Clearfell'},
+    {id:'renly-runes',zone:'Clearfell Encampment'}
+  ]
+  assert.deepEqual(campaignFocus(route,'The Riverbank').current,[route[0]])
+  assert.deepEqual(campaignFocus(route,'The Riverbank',{miller:true}),{current:[],next:route[1]})
+  assert.deepEqual(campaignFocus(route,'Clearfell Encampment',{miller:true,renly:true}),{current:[],next:route[2]})
+  assert.deepEqual(campaignFocus(route,'Clearfell Encampment',{miller:true,renly:true,beira:true}).current,[route[3]])
 })

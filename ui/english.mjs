@@ -15,6 +15,10 @@ const translations = new Map(`
 Выберите модули для меню, хоткеев и оверлея. История и настройки сохраняются.|Choose modules for the menu, shortcuts and overlay. History and settings are kept.
 Модули|Modules
 Показать карточку кампании|Show campaign panel
+Следующий шаг|Next step
+Задачи этой зоны отмечены.|The objectives in this area are complete.
+Автоотслеживание выключено. Подключите Client.txt в настройках.|Automatic tracking is off. Connect Client.txt in settings.
+Ожидание перехода из Client.txt. Если зона не меняется, проверьте путь к журналу английского клиента.|Waiting for an area change in Client.txt. If the area does not change, check the path to the English client's log.
 ⚙ Настройки|⚙ Settings
 Интерфейс|Interface
 Торговля и карты под рукой|Trade and mapping at a glance
@@ -296,7 +300,7 @@ const fragments = [
  [/^Среднее /,'Average '],[/ Divine прибыли$/,' Divine profit'],[/Divine\/ч$/,'Divine/h'],
  [/ · Без курса: /,' · Unpriced: '],[/^Мало сопоставимых лотов \((\d+)\)\.$/,'Few comparable listings ($1).'],
  [/^Медиана (.*) по (\d+) выставленным лотам в этой валюте\.$/,'Median $1 across $2 listings in this currency.'],
- [/^Trade недоступен: /,'Trade unavailable: '],[/^Журнал: /,'Log: '],[/^Нет курса для: /,'No rate for: '],
+ [/^Trade недоступен: /,'Trade unavailable: '],[/^Журнал: /,'Log: '],[/^Последний переход: /,'Last area change: '],[/^Нет курса для: /,'No rate for: '],
  [/^Локальная служба: /,'Local service: '],[/^Курсы: /,'Rates: '],[/^Хранилище: /,'Storage: '],
  [/^Хоткеи заняты или неверны: /,'Shortcuts unavailable: '],[/^Запрос от /,'Request from ']
 ]
