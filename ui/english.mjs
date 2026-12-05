@@ -76,6 +76,7 @@ Client.txt подключён|Client.txt connected
 Загрузка фильтров Trade…|Loading Trade filters…
 Повторить загрузку фильтров|Retry loading filters
 Нет фильтра Trade|No Trade filter
+Локальный мод|Local modifier
 Лига поиска|Search league
 Мин.|Min.
 Макс.|Max.

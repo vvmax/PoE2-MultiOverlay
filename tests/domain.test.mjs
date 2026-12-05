@@ -1,3 +1,4 @@
+import {lizardscaleCoat} from './armour-fixture.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {parseItem,matchStats,tradeQuery,suggestTradeStats,checkMap,campaignFocus,parseLog,parseRates,inventory,inventoryValue,regexFor} from '../ui/domain.mjs'
@@ -98,4 +99,23 @@ test('completed campaign objective points to the next area before travel',()=>{
   assert.deepEqual(campaignFocus(route,'The Riverbank',{miller:true}),{current:[],next:route[1]})
   assert.deepEqual(campaignFocus(route,'Clearfell Encampment',{miller:true,renly:true}),{current:[],next:route[2]})
   assert.deepEqual(campaignFocus(route,'Clearfell Encampment',{miller:true,renly:true,beira:true}).current,[route[3]])
+})
+
+test('Lizardscale Coat uses local evasion Trade IDs and keeps the body armour category',()=>{
+  const armour=parseItem(lizardscaleCoat)
+  const catalog=[{id:'explicit',entries:[
+    {id:'explicit.stat_2144192055',text:'# to Evasion Rating'},
+    {id:'explicit.stat_2106365538',text:'#% increased Evasion Rating'},
+    {id:'explicit.stat_53045048',text:'# to Evasion Rating (Local)'},
+    {id:'explicit.stat_124859000',text:'#% increased Evasion Rating (Local)'}
+  ]}]
+  assert(!armour.mods.some(mod=>mod.text.startsWith('Requires:')))
+  const mods=matchStats(armour,catalog)
+  const selected=Object.values(suggestTradeStats(armour,mods))
+  assert.deepEqual(selected.map(mod=>mod.id),['explicit.stat_53045048','explicit.stat_124859000'])
+  const {query}=tradeQuery(armour,selected,{sameBase:false})
+  assert.equal(query.type,undefined)
+  assert.equal(query.filters.type_filters.filters.category.option,'armour.chest')
+  assert.deepEqual(query.stats[0].filters.map(filter=>filter.value.min),[47.2,28.8])
+  assert.equal(matchStats({...armour,itemClass:'Rings'},catalog)[1].id,'explicit.stat_2144192055')
 })

@@ -25,7 +25,7 @@ export function parseItem(text) {
       const field=line.match(/^(Item Level|Waystone Tier|Tablet Tier|Physical Damage|Elemental Damage|Chaos Damage|Attacks per Second|Quality|Stack Size|Level|Sockets|Critical Hit Chance|Armour|Evasion Rating|Energy Shield|Block Chance):\s*(.+)$/i)
       if(field){fields[field[1]]=field[2];continue}
       if(/^(Unidentified|Corrupted|Mirrored|Unmodifiable|Fractured Item)$/i.test(line)){flags.push(line);continue}
-      if(/^Requirements:|^(Str|Dex|Int|Strength|Dexterity|Intelligence):|^(Place|Right click|Right-click|Shift click|Travel to|Can be|This item|Note:|Unusable|Limited to:)/i.test(line))continue
+      if(/^Require(?:s|ments):|^(Str|Dex|Int|Strength|Dexterity|Intelligence):|^(Place|Right click|Right-click|Shift click|Travel to|Can be|This item|Note:|Unusable|Limited to:)/i.test(line))continue
       if(!detail && !/\d|\((?:implicit|enchant|rune|fractured)\)$|^(Players|Monsters|Area|Bosses|Cannot|Hits|Damage|Enemies|Your)\b/i.test(line))continue
       const suffix=line.match(/\((implicit|enchant|rune|fractured|crafted|desecrated|augmented)\)$/i)?.[1]?.toLowerCase()
       const advancedType=detail?.advanced.match(/\b(implicit|fractured|crafted|desecrated|rune)\b/i)?.[1]?.toLowerCase()
@@ -43,6 +43,11 @@ export function parseItem(text) {
     edps:attacks*averageRanges(fields['Elemental Damage']||''),
     cdps:attacks*averageRanges(fields['Chaos Damage']||'')}
 }
+const armourCategories={
+  'body armours':'armour.chest',helmets:'armour.helmet',gloves:'armour.gloves',
+  boots:'armour.boots',shields:'armour.shield',foci:'armour.focus',bucklers:'armour.buckler'
+}
+const armourLocalStat=/^(?:# to (?:armour|evasion rating|maximum energy shield)|#% increased (?:armour|evasion rating|energy shield))$/
 function statKey(value){return value.trim().replace(numberPattern,'#').replace(/\+(?=#)/g,'').replace(/\s*#\s*#/g,'#-#').replace(/\s+/g,' ').toLowerCase()}
 export function matchStats(item,groups){
   const index=new Map()
@@ -52,10 +57,15 @@ export function matchStats(item,groups){
     list.push(entry)
     index.set(key,list)
   }
+  const armour=armourCategories[item.itemClass.toLowerCase()]
   return item.mods.map(mod=>{
-    const matches=[...new Map((index.get(mod.type+':'+statKey(mod.text))||[]).map(entry=>[entry.id,entry])).values()]
+    const key=statKey(mod.text)
+    // The item's English tooltip omits “(Local)” from armour bonuses.
+    const local=armour && armourLocalStat.test(key) ? index.get(mod.type+':'+key+' (local)') : undefined
+    const entries=local||index.get(mod.type+':'+key)||[]
+    const matches=[...new Map(entries.map(entry=>[entry.id,entry])).values()]
     const numbers=(mod.text.match(numberPattern)||[]).map(Number)
-    return {...mod,id:matches.length===1?matches[0].id:null,min:numbers.length===1?numbers[0]:null}
+    return {...mod,id:matches.length===1?matches[0].id:null,local:!!local,min:numbers.length===1?numbers[0]:null}
   })
 }
 export function suggestTradeStats(item, rows){
@@ -90,6 +100,10 @@ export function tradeQuery(item,selected=[],options={}){
     query.filters[group].filters[key]=value
   }
   if(options.sameBase!==false||item.rarity!=='Rare')query.type=item.base
+  else{
+    const category=armourCategories[item.itemClass.toLowerCase()]
+    if(category)add('type_filters','category',{option:category})
+  }
   if(item.rarity==='Unique')query.name=item.name
   if(['Rare','Magic','Normal'].includes(item.rarity))add('type_filters','rarity',{option:item.rarity.toLowerCase()})
   const level=parseInt(item.fields['Item Level'],10)

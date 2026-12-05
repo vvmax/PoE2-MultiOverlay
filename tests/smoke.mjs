@@ -1,3 +1,4 @@
+import {lizardscaleCoat} from './armour-fixture.mjs'
 import assert from 'node:assert/strict'
 import {writeFile, appendFile, mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -82,6 +83,24 @@ try{
  await action('favorite-item')
  assert(await get(bodyIncludes('Ash Branch')))
  feature('item import, DPS, Trade filters, search, favorites')
+
+ if(process.env.POE_LIVE){
+   await input('[name=item-text]',lizardscaleCoat)
+   await action('parse-item')
+   await until('Array.from(document.querySelectorAll("[data-stat]:checked")).length===2','Local armour filters selected')
+   await until(`!!document.querySelector('[name="trade-league"] option[value="Forbidden Rites"]')`,'Forbidden Rites is available')
+   await get(`(()=>{
+     const league=document.querySelector('[name="trade-league"]')
+     league.value='Forbidden Rites'
+     league.dispatchEvent(new Event('change',{bubbles:true}))
+     document.querySelector('[data-trade-option="sameBase"]').click()
+     document.querySelector('[data-trade-option="offline"]').click()
+   })()`)
+   await delay(4100)
+   await action('trade-search')
+   await until('Boolean(document.querySelector("[data-trade-result] strong") && Number(document.querySelector("[data-trade-result] strong").textContent.match(/^\\d+/)?.[0])>0)','Lizardscale Coat returns matches with both local evasion mods')
+   feature('Lizardscale Coat app search returns live matches for the reported filters')
+ }
 
  await action('nav-maps')
  await input('[name=item-text]',map)

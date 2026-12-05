@@ -124,7 +124,7 @@ function statRows(){
  const rows=stats?matchStats(item,stats):item.mods
  return listing(rows.map((mod,index)=>{
   const bounds=selected[index]
-  const label=mod.id||!stats?(mod.tier?'T'+mod.tier:''):'Нет фильтра Trade'
+  const label=mod.id||!stats?[mod.tier?'T'+mod.tier:'',mod.local?local('Локальный мод'):''].filter(Boolean).join(' · '):'Нет фильтра Trade'
   return '<div class="entry statline">'+(mod.id?'<input aria-label="Включить мод в поиск" type="checkbox" data-stat="'+index+'" '+(bounds?'checked':'')+'>':'<span aria-hidden="true">·</span>')+
     '<span>'+e(mod.text)+(label?'<small>'+e(label)+'</small>':'')+'</span>'+
     (mod.id&&mod.min!==null?['min','max'].map(bound=>'<input aria-label="'+(bound==='min'?'Минимум для ':'Максимум для ')+e(mod.text)+'" name="'+bound+'-'+index+'" placeholder="'+(bound==='min'?'Мин.':'Макс.')+'" type="number" step="any" value="'+e(bounds?.[bound]??'')+'">').join(''):'')+'</div>'
