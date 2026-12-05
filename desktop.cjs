@@ -5,6 +5,7 @@ const {createInterface}=require('node:readline')
 const {readFileSync,writeFileSync,renameSync}=require('node:fs')
 
 let main, panel, hud, tray, backend, url, poll
+let moduleSettings={}
 let inGame=false, pinned=false, hudModel={}, quitting=false, checking=false
 let gamePoint, editingHud=false, hudDisplay=null, hudPositions={}, positionsFile, movingTimer
 let hudOpacity=.94, hudScale=1, hudCorner='top-right', panelAnchor='cursor'
@@ -43,6 +44,8 @@ function position(window, point, corner) {
   window.setPosition(Math.round(x),Math.round(y))
 }
 function showPanel(view, preview=false) {
+  if(moduleSettings[view]===false)return
+  panel.currentModule=view
   if(!preview && !inGame && !panel.isFocused())return
   if(!preview && panel.isFocused()){panel.hide();return}
   panelPoint=screen.getCursorScreenPoint()
@@ -98,7 +101,7 @@ function applyShortcuts(hotkeys={}) {
   globalShortcut.unregisterAll()
   const failures=[]
   for(const [view,key] of Object.entries({...shortcutDefaults,...hotkeys})) {
-    if(!(view in shortcutDefaults))continue
+    if(!(view in shortcutDefaults)||moduleSettings[view]===false)continue
     if(!key)continue
     try { if(!globalShortcut.register(key,()=>showPanel(view)))failures.push(key) }
     catch { failures.push(key) }
@@ -148,7 +151,9 @@ async function boot(){
     if(target.protocol==='https:'&&allowed.includes(target.hostname))return shell.openExternal(target.href)
   })
   route('configure',settings=>{
-    pinned=!!settings.pinned
+    moduleSettings=settings.modules??{}
+    if(panel.isVisible()&&moduleSettings[panel.currentModule]===false)panel.hide()
+    pinned=!!settings.pinned&&['runs','campaign','notes'].some(key=>moduleSettings[key]!==false)
     hudOpacity=Math.max(.3,Math.min(1,Number(settings.opacity)||.94))
     hudScale=Math.max(.75,Math.min(1.35,Number(settings.scale)||1))
     const corner=/^(top|bottom)-(left|right)$/.test(settings.corner)?settings.corner:'top-right'
@@ -185,7 +190,6 @@ async function boot(){
   tray.setToolTip('PoE 2 All-in-One')
   tray.setContextMenu(Menu.buildFromTemplate([{label:'Открыть All-in-One',click:()=>main.show()},{type:'separator'},{label:'Выход',click:()=>app.quit()}]))
   tray.on('double-click',()=>main.show())
-  applyShortcuts()
   const address=new URL(url)
   const key=address.hash.slice(1)
   poll=setInterval(async()=>{

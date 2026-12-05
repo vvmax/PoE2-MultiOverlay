@@ -12,6 +12,8 @@ const translations = new Map(`
 Крафт|Crafting
 Фильтры и заметки|Filters and notes
 Настройки|Settings
+Выберите модули для меню, хоткеев и оверлея. История и настройки сохраняются.|Choose modules for the menu, shortcuts and overlay. History and settings are kept.
+Модули|Modules
 ⚙ Настройки|⚙ Settings
 Интерфейс|Interface
 Торговля и карты под рукой|Trade and mapping at a glance

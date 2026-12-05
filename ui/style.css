@@ -103,3 +103,6 @@ body[data-mode=panel],body[data-mode=hud]{background:transparent}
 
 .hud-editing{-webkit-app-region:drag;cursor:move}
 .hud-editing button{-webkit-app-region:no-drag;min-height:28px;padding:3px 9px;margin-top:4px}
+
+.module-toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px}
+.module-toggle{display:flex;align-items:center;gap:7px;min-height:32px}

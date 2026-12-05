@@ -14,7 +14,9 @@ const nav=[
  ['campaign','⌖','Кампания'],['runs','◷','Журнал забегов'],['trades','⇄','Сделки'],['stash','▤','Поиск и тайник'],
  ['build','♜','Билд'],['craft','✦','Крафт'],['notes','▧','Фильтры и заметки']
 ]
+const modules=nav.filter(([key])=>key!=='home')
 const defaultState={
+  modules:{},
   league:'Standard',path:'',language:'ru',profile:'По умолчанию',profiles:{'По умолчанию':defaultRules},
   hotkeys:{item:'Ctrl+D',maps:'Ctrl+Shift+D',campaign:'Ctrl+Shift+G',runs:'Ctrl+Shift+R',trades:'Ctrl+Shift+T',rates:'Ctrl+Shift+Y'},
   pinned:false,opacity:.94,scale:1,corner:'top-right',anchor:'cursor',
@@ -22,6 +24,7 @@ const defaultState={
   routeCustom:[],build:null,gear:'',checklist:[],equipment:[],queries:[],snapshots:[],notes:[],filterName:'',filterBody:'',craftNotes:[],
 }
 let state=structuredClone(defaultState)
+const enabled=key=>state.modules?.[key]!==false
 let view='home', copied='', item=null, comparison=null, selected={}, stats=null, listings=null, leagueList=[]
 let rateType='Currency', rateFilter='', rateFavoritesOnly=false, guide=[], guideQuery='', activeRoute='', pendingInstance=null, lastLine=0
 let panelObserver, saving=Promise.resolve(), eventBusy=false, toastTimer, busy='', logError='', logStatus='', lastPollError=''
@@ -62,6 +65,7 @@ function store(){
   const snapshot=structuredClone(state)
   saving=saving.catch(()=>{}).then(()=>api('state','PUT',snapshot)).then(()=>readChannel.postMessage({type:'state',state:snapshot}))
     .catch(error=>notify('Хранилище: '+error.message))
+ return saving
 }
 async function saveSettings(persist=true){
   if(persist)store()
@@ -70,6 +74,7 @@ async function saveSettings(persist=true){
   if(failures?.length)notify('Хоткеи заняты или неверны: '+failures.join(', '))
 }
 function navigate(next){
+  if(!enabled(next))return
   view=next
   render()
   window.scrollTo(0,0)
@@ -96,10 +101,13 @@ const intro={
  settings:['Настройки','Подключите игровой журнал и настройте положение панелей и клавиши.']
 }
 function home(){
-  return '<section class="hero"><h1>Торговля и карты под рукой</h1><p>Оцените предмет, проверьте карту и отследите забег из одной панели.</p><div class="row">'+btn('Оценить предмет','nav-item',true)+btn('Настроить оверлей','nav-settings')+'</div></section>'
-   +'<div class="grid three">'+nav.slice(1,7).map(([key,icon,label])=>'<button class="tile" data-action="nav-'+key+'"><span class="icon" aria-hidden="true">'+icon+'</span><strong>'+label+'</strong><small>'+({item:'Аффиксы, DPS и похожие лоты',rates:'Divine, Chaos и конвертер',maps:'Предупреждения под ваш билд',campaign:'Маршрут и постоянные бонусы',runs:'Таймер, история и прибыль',trades:'Очередь и шаблоны ответов'}[key])+'</small></button>').join('')+'</div>'
-   +'<div class="grid two">'+card('Игровой журнал','<p class="muted" data-live="log">'+e(logStatus||'Client.txt ещё не подключён')+'</p>'+btn('Настроить журнал','nav-settings'))
-   +card('В игре','<p class="muted">Скопируйте предмет через Ctrl+C, затем вызовите карточку.</p><div class="tag-list settings-foot">'+Object.values(state.hotkeys).filter(Boolean).map(tag).join('')+'</div>')+'</div>'
+ const tiles=nav.slice(1,7).filter(([key])=>enabled(key))
+ const shortcuts=Object.entries(state.hotkeys).filter(([key,value])=>enabled(key)&&value)
+ return '<section class="hero"><h1>Торговля и карты под рукой</h1><div class="row">'+
+  (enabled('item')?btn('Оценить предмет','nav-item',true):'')+btn('Настроить оверлей','nav-settings')+'</div></section>'+
+  (tiles.length?'<div class="grid three">'+tiles.map(([key,icon,label])=>'<button class="tile" data-action="nav-'+key+'"><span class="icon" aria-hidden="true">'+icon+'</span><strong>'+e(label)+'</strong><small>'+e(intro[key][1])+'</small></button>').join('')+'</div>':'')+
+  '<div class="grid two">'+card('Игровой журнал','<p class="muted" data-live="log">'+e(logStatus||'Client.txt ещё не подключён')+'</p>'+btn('Настроить журнал','nav-settings'))+
+  (shortcuts.length?card('В игре','<div class="tag-list">'+shortcuts.map(([,value])=>tag(value)).join('')+'</div>'):'')+'</div>'
 }
 function itemInput(label='Вставьте текст предмета'){
  if(mode==='panel')return item?'':'<p class="empty">Скопируйте предмет в игре через Ctrl+C и снова вызовите панель.</p>'
@@ -345,7 +353,8 @@ function notesView(){
 }
 const corners=[['top-right','Правый верхний'],['top-left','Левый верхний'],['bottom-right','Правый нижний'],['bottom-left','Левый нижний']]
 function settingsView(){
- return '<div class="grid two">'+card('Игра и лига','<div class="stack">'+form('settings',field('Client.txt','path',state.path,'placeholder="C:\\…\\Path of Exile 2\\logs\\Client.txt" maxlength="2000"')+
+ const switches=modules.map(([key,,label])=>'<label class="module-toggle"><input type="checkbox" name="'+key+'" '+(enabled(key)?'checked':'')+'> '+e(label)+'</label>').join('')
+ return '<div class="grid two">'+card('Модули',form('modules','<p class="muted">Выберите модули для меню, хоткеев и оверлея. История и настройки сохраняются.</p><div class="module-toggles">'+switches+'</div>','Применить'))+card('Игра и лига','<div class="stack">'+form('settings',field('Client.txt','path',state.path,'placeholder="C:\\…\\Path of Exile 2\\logs\\Client.txt" maxlength="2000"')+
  (bridge?btn('Выбрать Client.txt','choose-log'):'')+
  select('Интерфейс','language',[['ru','Русский'],['en','English']],state.language)+field('Лига','league',state.league,'required list="league-options" maxlength="100"')+
  '<datalist id="league-options">'+[...new Set(['Standard','Hardcore',...leagueList])].map(league=>'<option value="'+e(league)+'">').join('')+'</datalist>','Применить')+
@@ -354,8 +363,8 @@ function settingsView(){
  '<div class="formrow">'+select('Угол HUD','corner',corners,state.corner)+select('Открывать карточки','anchor',[['cursor','У курсора'],...corners],state.anchor)+'</div>'+
  '<div class="formrow">'+field('Масштаб HUD','scale',state.scale,'type="number" step=".05" min=".75" max="1.35" required')+
  field('Непрозрачность HUD','opacity',state.opacity,'type="number" step=".01" min=".3" max="1" required')+'</div>'+
- '<div class="formrow">'+Object.entries(state.hotkeys).map(([key,value])=>field(intro[key][0],key,value,'maxlength="40"')).join('')+'</div>','Применить')+
- (bridge?'<div class="row">'+btn('Пример игровой панели','preview')+btn('Разместить HUD','position-hud')+'</div>':'')+
+ '<div class="formrow">'+Object.entries(state.hotkeys).filter(([key])=>enabled(key)).map(([key,value])=>field(intro[key][0],key,value,'maxlength="40"')).join('')+'</div>','Применить')+
+ (bridge?'<div class="row">'+(enabled('item')?btn('Пример игровой панели','preview'):'')+btn('Разместить HUD','position-hud')+'</div>':'')+
  '<small>Ctrl+C копирует предмет в игре. Esc закрывает карточку. Пустой хоткей отключает действие.</small></div>')+'</div>'
 }
 const screens={home,item:itemView,rates:ratesView,maps:mapsView,campaign:campaignView,runs:()=>runsView()+runEdit(),trades:tradesView,stash:stashView,build:buildView,craft:craftView,notes:notesView,settings:settingsView}
@@ -375,7 +384,7 @@ function render(){
    fit()
    return
  }
- const menu=nav.map(([key,icon,label])=>'<button data-action="nav-'+key+'" '+(view===key?'aria-current="page"':'')+'><span class="icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')
+ const menu=nav.filter(([key])=>enabled(key)).map(([key,icon,label])=>'<button data-action="nav-'+key+'" '+(view===key?'aria-current="page"':'')+'><span class="icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')
  const title=intro[view]
  app.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><img src="icon.png" alt=""><div><strong>All-in-One</strong><small>Path of Exile 2</small></div></div><nav class="nav" aria-label="Модули">'+menu+
  '</nav><div class="side-foot">'+btn('⚙ Настройки','nav-settings')+'</div></aside><main class="main"><div class="top"><div><strong>'+e(state.league)+'</strong> <span>· EN client</span></div>'+
@@ -536,6 +545,21 @@ function requireText(data,key){
  return value
 }
 const forms={
+ modules:async data=>{
+  state.modules=Object.fromEntries(modules.map(([key])=>[key,data.has(key)]))
+  if(!enabled('runs')){
+    pendingInstance=null
+    if(state.active?.enteredAt){
+      state.active.seconds=elapsed(state.active)
+      state.active.enteredAt=null
+    }
+  }
+  await store()
+  await saveSettings(false)
+  render()
+  tick()
+  return false
+ },
  settings:async data=>{
   const league=requireText(data,'league')
   if(league!==state.league)finishRun()
@@ -548,7 +572,7 @@ const forms={
  overlay:async data=>{
   state.pinned=data.has('pinned');state.opacity=Number(data.get('opacity'));state.scale=Number(data.get('scale'))
   state.corner=text(data,'corner');state.anchor=text(data,'anchor')
-  for(const key of Object.keys(state.hotkeys))state.hotkeys[key]=text(data,key)
+  for(const key of Object.keys(state.hotkeys))if(data.has(key))state.hotkeys[key]=text(data,key)
   await saveSettings()
  },
  'profile-select':data=>{state.profile=requireText(data,'name')},
@@ -725,10 +749,10 @@ async function pollEvents(){
      lastLine=line.id
      const parsed=parseLog(line.text)
      if(!parsed)continue
-     if(parsed.type==='instance'){pendingInstance=parsed;continue}
-     if(parsed.type==='zone'){updateZone(parsed);rerender=rerender||['runs','campaign'].includes(view);modified=true}
-     if(parsed.type==='death'&&state.active?.enteredAt){state.active.deaths++;modified=true}
-     if(parsed.type==='trade'){
+     if(parsed.type==='instance'){if(enabled('runs'))pendingInstance=parsed;continue}
+     if(parsed.type==='zone'){if(enabled('runs'))updateZone(parsed);else state.zone=parsed.name;rerender=rerender||['runs','campaign'].includes(view);modified=true}
+     if(parsed.type==='death'&&enabled('runs')&&state.active?.enteredAt){state.active.deaths++;modified=true}
+     if(parsed.type==='trade'&&enabled('trades')){
        if(!state.trades.some(row=>row.player===parsed.player&&row.message===parsed.message&&Math.abs(parsed.time-row.time)<10000)){
          state.trades=[{...parsed,id:id(),status:'new'},...state.trades].slice(0,250)
          modified=true;rerender=rerender||view==='trades'
@@ -749,23 +773,25 @@ function tick(){
    for(const node of app.querySelectorAll('[data-live='+key+']'))if(value)node.textContent=local(value)
  }
  if(mode==='main'){
-   const note=state.notes.find(row=>row.pin&&!row.done)
-   bridge?.hud({time:duration(elapsed(state.active)),zone:state.active?.zone||state.zone||local('Ожидание зоны'),
-    goal:note?.title||currentRoute()?.goal||'',language:state.language,status:state.active?local(state.active.enteredAt?'Забег':'Пауза'):'PoE 2'})
+   const note=enabled('notes')?state.notes.find(row=>row.pin&&!row.done):null
+   const run=enabled('runs')?state.active:null
+   bridge?.hud({time:enabled('runs')?duration(elapsed(run)):'',zone:run?.zone||state.zone||local('Ожидание зоны'),
+    goal:note?.title||(enabled('campaign')?currentRoute()?.goal:'')||'',language:state.language,status:run?local(run.enteredAt?'Забег':'Пауза'):'PoE 2'})
  }
 }
 readChannel.onmessage=event=>{
  const message=event.data
  if(mode==='main'){
-   if(message.type==='history'||message.type==='favorites')addItemRow(message.type,message.row)
-   if(message.type==='finish-run')endRun()
-   if(message.type==='merge-rates' && Array.isArray(message.rows)){mergeRates(message.league,message.category,message.rows);store();if(view==='rates')render()}
-   if(message.type==='toggle-rate'){toggleRate(message.key);if(view==='rates')render()}
-   if(message.type==='trade-status'){setTradeStatus(message.key,message.status);if(view==='trades')render()}
-   if(message.type==='progress'){toggleProgress(message.key,message.done);if(view==='campaign')render()}
+   if(enabled('item')&&(message.type==='history'||message.type==='favorites'))addItemRow(message.type,message.row)
+   if(enabled('runs')&&message.type==='finish-run')endRun()
+   if(enabled('rates')&&message.type==='merge-rates' && Array.isArray(message.rows)){mergeRates(message.league,message.category,message.rows);store();if(view==='rates')render()}
+   if(enabled('rates')&&message.type==='toggle-rate'){toggleRate(message.key);if(view==='rates')render()}
+   if(enabled('trades')&&message.type==='trade-status'){setTradeStatus(message.key,message.status);if(view==='trades')render()}
+   if(enabled('campaign')&&message.type==='progress'){toggleProgress(message.key,message.done);if(view==='campaign')render()}
  }else if(mode==='panel'&&message.type==='state'){
    const changedLeague=state.league!==message.state.league
    state={...defaultState,...message.state}
+   if(!enabled(view)){bridge?.hide();return}
    if(changedLeague){tradeLeague='';updateTradeFilters()}
    if(['campaign','runs','maps','trades','rates'].includes(view)&&!app.contains(document.activeElement))render()
  }
@@ -794,6 +820,7 @@ export async function start(){
    bridge?.onView(async payload=>{
       view=Object.hasOwn(screens,payload.view)?payload.view:'item'
       try{state={...defaultState,...await api('state')}}catch(error){notify(error.message)}
+      if(!enabled(view)){bridge?.hide();return}
       if(['item','maps'].includes(view)){
         const example='Item Class: Bows\nRarity: Rare\nAsh Branch\nDualstring Bow\n--------\nPhysical Damage: 27-51\nAttacks per Second: 1.45\n--------\nItem Level: 70\n--------\n+42 to maximum Life\n18% increased Attack Speed'
         setItem(payload.preview&&!parseItem(payload.text)?example:payload.text)

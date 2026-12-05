@@ -165,6 +165,27 @@ try{
   }
   feature('native compact overlay panel and HUD positioning controls')
  }
+ await action('nav-settings')
+ await get(`(()=>{
+   const form=document.querySelector('[data-form="modules"]')
+   for(const box of form.querySelectorAll('input[type="checkbox"]'))box.checked=false
+   form.requestSubmit()
+ })()`)
+ await until('document.querySelectorAll(".nav button").length===1 && !document.querySelector("[data-action=preview]")','Disabled modules removed from navigation and preview')
+ await delay(350)
+ await send('Page.reload')
+ await until(bodyIncludes('под рукой'),'Dashboard reloaded with modules disabled')
+ assert(await get('document.querySelectorAll(".nav button").length===1 && !document.querySelector("[data-action=nav-item]")'))
+ await action('nav-settings')
+ await get(`(()=>{
+   const form=document.querySelector('[data-form="modules"]')
+   form.elements.notes.checked=true
+   form.requestSubmit()
+ })()`)
+ await until('!!document.querySelector("[data-action=nav-notes]")','Notes module re-enabled')
+ await action('nav-notes')
+ await until(bodyIncludes('HUD test'),'Notes preserved when switched off')
+ feature('module toggles, settings persistence and preserved module data')
  await action('nav-home')
  await send('Emulation.setDeviceMetricsOverride',{width:760,height:570,deviceScaleFactor:1,mobile:false})
  assert(await get('document.documentElement.scrollWidth<=document.documentElement.clientWidth'))
