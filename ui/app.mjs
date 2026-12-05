@@ -149,7 +149,7 @@ function tradeControls(){
  statRows()+'</details></div>'
 }
 function listingResults(){
- if(tradeError)return '<section data-trade-result><p class="danger">'+e(tradeError)+'</p>'+external('Открыть официальный Trade',tradeSite())+'</section>'
+ if(tradeError)return '<section data-trade-result><p class="danger">'+e(tradeError)+'</p></section>'
  if(!listings)return ''
  const rows=(listings.listings?.result||[]).filter(row=>row?.listing?.price)
  const buckets=new Map()
@@ -163,17 +163,17 @@ function listingResults(){
    amounts.sort((a,b)=>a-b)
    return tag(decimal(amounts[0])+(amounts.length>1&&amounts.at(-1)!==amounts[0]?'–'+decimal(amounts.at(-1)):'')+' '+currency+' · '+amounts.length)
  }).join('')
- return '<section class="stack" data-trade-result><div><strong>'+e(listings.total)+' совпадений · '+e(listings.league)+'</strong><small class="muted"> · '+date(listings.time)+'</small></div>'+
+ return '<section class="stack" data-trade-result><div class="row spread"><div><strong>'+e(listings.total)+' совпадений · '+e(listings.league)+'</strong><small class="muted"> · '+date(listings.time)+'</small></div>'+
+  external('Открыть поиск на Trade',listings.url)+'</div>'+
   '<div class="tag-list">'+summaries+'</div>'+
   (rows.length?'<small>'+e(rows.length)+' лотов в выборке · '+e(sellers.size)+' продавцов</small>':'')+
   (listings.broad?'<p class="warn">Поиск без аффиксов. Цены показывают общий рынок, а редкие вещи могут стоить иначе.</p>':'')
   +(listings.warning?'<p class="warn">'+e(listings.warning)+'</p>':'')
   +listing(rows.map(row=>listRow(row.item?.name||row.item?.typeLine||'Выставленный лот',row.listing.price.amount+' '+row.listing.price.currency+' · '+(row.listing.account?.name||'')+(row.listing.indexed?' · '+date(row.listing.indexed):''))),'Нет лотов с опубликованной ценой.')
-  +external('Открыть этот поиск',listings.url)+'</section>'
+  +'</section>'
 }
-function tradeSite(){return 'https://www.pathofexile.com/trade2/search/poe2/'+encodeURIComponent(tradeLeague||state.league)}
 function itemView(){
- const result=item?'<div class="stack">'+itemCard()+'<div class="row">'+btn(busy==='trade'?'Поиск…':'Найти похожие лоты','trade-search',true,(busy||(catalogRequest&&item.rarity==='Rare'))?'disabled':'')+btn('☆','favorite-item',false,'aria-label="Сохранить в избранное"')+external('Trade',tradeSite())+'</div>'
+ const result=item?'<div class="stack">'+itemCard()+'<div class="row">'+btn(busy==='trade'?'Поиск…':'Найти похожие лоты','trade-search',true,(busy||(catalogRequest&&item.rarity==='Rare'))?'disabled':'')+btn('☆','favorite-item',false,'aria-label="Сохранить в избранное"')+'</div>'
   +listingResults()+tradeControls()+'</div>':''
  if(mode==='panel')return itemInput()+result
  return '<div class="grid two">'+card('Предмет',itemInput()+result)+card('Избранное и история',listing(state.favorites.slice(0,12).map(row=>listRow(row.name,date(row.time),'<div class="row">'+actionValue('Открыть','history-item',row.id)+actionValue('Убрать','remove-favorite',row.id)+'</div>')),'Избранных предметов пока нет.')+'<h3>Последние запросы</h3>'+listing(state.history.slice(0,15).map(row=>listRow(row.name,date(row.time),actionValue('Открыть','history-item',row.id))),'История пока пуста.'))+'</div>'

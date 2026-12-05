@@ -88,7 +88,7 @@ Client.txt подключён|Client.txt connected
 Модификаторы в тексте отсутствуют.|No modifiers found in the copied text.
 Включить мод в поиск|Include this modifier
 Открыть официальный Trade|Open official Trade
-Открыть этот поиск|Open this search
+Открыть поиск на Trade|Open search on Trade
 Выставленный лот|Listing
 Нет лотов с опубликованной ценой.|There are no listings with a published price.
 ⛔ Опасно|⛔ Dangerous
