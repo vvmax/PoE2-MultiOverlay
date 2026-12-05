@@ -14,6 +14,7 @@ const translations = new Map(`
 Настройки|Settings
 Выберите модули для меню, хоткеев и оверлея. История и настройки сохраняются.|Choose modules for the menu, shortcuts and overlay. History and settings are kept.
 Модули|Modules
+Показать карточку кампании|Show campaign panel
 ⚙ Настройки|⚙ Settings
 Интерфейс|Interface
 Торговля и карты под рукой|Trade and mapping at a glance

@@ -218,7 +218,7 @@ function campaignView(){
  const summary='<div class="stack"><div>'+tag(state.character)+' '+tag(state.zone||'Зона неизвестна')+'</div>'+(current.length?current.map(rowHTML).join(''):empty(state.zone?'Для этой зоны нет подсказки. Можно добавить свою.':'Подключите Client.txt или выберите зону вручную.'))+'</div>'
  if(mode==='panel')return summary
  const acts=[...new Set(route.map(row=>row.act))]
- return '<div class="grid two">'+card('Сейчас',summary+'<div class="stack settings-foot">'+form('character',field('Профиль персонажа','name',state.character,'required maxlength="48"'),'Переключить')+
+ return '<div class="grid two">'+card('Сейчас',summary+(bridge?btn('Показать карточку кампании','preview-campaign'):'')+'<div class="stack settings-foot">'+form('character',field('Профиль персонажа','name',state.character,'required maxlength="48"'),'Переключить')+
  form('manual-zone',field('Название зоны','zone',state.zone,'required maxlength="100"'),'Выбрать зону')+'</div>')
  +card('Маршрут',form('guide-filter','<div class="formrow">'+select('Акт','act',[['','Все акты'],...acts.map(act=>[act,act])],activeRoute)+field('Название или награда','query',guideQuery)+'</div>','Найти')+
  '<p class="muted">Отмечено '+route.filter(row=>completion[row.id]).length+' из '+route.length+'</p>'+listing(filtered.map(rowHTML),'По этому запросу ничего нет.'))+
@@ -525,6 +525,7 @@ const actions={
  'download-filter':()=>download((state.filterName||'MyFilter').replace(/[^a-z0-9а-яё_. -]/gi,'_').replace(/(?:\.filter)?$/i,'.filter'),state.filterBody,'text/plain;charset=utf-8'),
  'choose-log':async()=>{const path=await bridge?.chooseLog();if(path)app.querySelector('[name=path]').value=path},
  'preview':()=>bridge?.preview('item'),
+ 'preview-campaign':()=>bridge?.preview('campaign'),
  'position-hud':()=>bridge?.editHUD(true),
  'finish-hud':()=>bridge?.editHUD(false),
  'external':(_,node)=>openLink(node.dataset.url),
@@ -762,7 +763,7 @@ async function pollEvents(){
    }
    if(modified)store()
    if(rerender&& !app.contains(document.activeElement))render()
-   else if(rerender && document.activeElement?.matches('button'))render()
+   else if(rerender && document.activeElement?.matches('button,input[type=checkbox]'))render()
    lastPollError=''
  }catch(error){
    if(error.message!==lastPollError){lastPollError=error.message;notify('Локальная служба: '+error.message)}
@@ -775,7 +776,7 @@ function tick(){
  if(mode==='main'){
    const note=enabled('notes')?state.notes.find(row=>row.pin&&!row.done):null
    const run=enabled('runs')?state.active:null
-   bridge?.hud({time:enabled('runs')?duration(elapsed(run)):'',zone:run?.zone||state.zone||local('Ожидание зоны'),
+   bridge?.hud({time:enabled('runs')?duration(elapsed(run)):'',zone:state.zone||run?.zone||local('Ожидание зоны'),
     goal:note?.title||(enabled('campaign')?currentRoute()?.goal:'')||'',language:state.language,status:run?local(run.enteredAt?'Забег':'Пауза'):'PoE 2'})
  }
 }
@@ -790,10 +791,11 @@ readChannel.onmessage=event=>{
    if(enabled('campaign')&&message.type==='progress'){toggleProgress(message.key,message.done);if(view==='campaign')render()}
  }else if(mode==='panel'&&message.type==='state'){
    const changedLeague=state.league!==message.state.league
+   const changedZone=state.zone!==message.state.zone
    state={...defaultState,...message.state}
    if(!enabled(view)){bridge?.hide();return}
    if(changedLeague){tradeLeague='';updateTradeFilters()}
-   if(['campaign','runs','maps','trades','rates'].includes(view)&&!app.contains(document.activeElement))render()
+   if((view==='campaign'&&changedZone)||(['campaign','runs','maps','trades','rates'].includes(view)&&!app.contains(document.activeElement)))render()
  }
 }
 

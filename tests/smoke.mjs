@@ -97,6 +97,18 @@ try{
  await action('nav-campaign')
  assert(await get(bodyIncludes('The Bloated Miller')))
  await get('document.querySelector("[data-progress]").click()')
+ if(panel){
+   await action('preview-campaign')
+   for(let tries=0;tries<30&&!await panel.get('document.body.innerText.includes("The Bloated Miller")');tries++)await delay(160)
+   assert(await panel.get('document.body.innerText.includes("The Bloated Miller")'))
+   await panel.get('document.querySelector("[data-progress]").focus()')
+   await appendFile(logfile,prefix+'You have entered Clearfell Encampment.\n')
+   for(let tries=0;tries<30&&!await panel.get('document.body.innerText.includes("Clearfell Encampment")');tries++)await delay(160)
+   assert(await panel.get('document.body.innerText.includes("Clearfell Encampment")'))
+   assert(!await panel.get('document.body.innerText.includes("The Bloated Miller")'))
+   await panel.get('document.querySelector("[data-action=close]").click()')
+   feature('open campaign panel follows zone changes while its checkbox has focus')
+ }
  await action('nav-trades')
  await until(bodyIncludes('Glass Shank'),'Client log trade')
  await action('trade-queue')
